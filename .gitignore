@@ -1,0 +1,41 @@
+## Visual Studio
+.vs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+## Build folders
+bin/
+obj/
+Debug/
+Release/
+
+## Rider
+/.idea/
+
+## NuGet
+packages/
+*.nupkg
+project.lock.json
+
+## Test results
+TestResults/
+*.trx
+
+## Logs
+*.log
+
+## OS generated
+Thumbs.db
+desktop.ini
+$RECYCLE.BIN/
+
+## Others
+*.vspscc
+*.vssscc
+.vscode/
+
+# User-specific files
+*.user
+*.userosscache

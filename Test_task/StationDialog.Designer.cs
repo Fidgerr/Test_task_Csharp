@@ -44,6 +44,7 @@ namespace TrainSchedule
             // textBoxStationName
             this.textBoxStationName.Location = new System.Drawing.Point(130, 12);
             this.textBoxStationName.Name = "textBoxStationName";
+            this.textBoxStationName.MaxLength = 200;
             this.textBoxStationName.Size = new System.Drawing.Size(150, 22);
             this.textBoxStationName.TabIndex = 1;
 
@@ -58,6 +59,7 @@ namespace TrainSchedule
             // textBoxTimeOrTravel
             this.textBoxTimeOrTravel.Location = new System.Drawing.Point(130, 47);
             this.textBoxTimeOrTravel.Name = "textBoxTimeOrTravel";
+            this.textBoxTimeOrTravel.MaxLength = 10;
             this.textBoxTimeOrTravel.Size = new System.Drawing.Size(150, 22);
             this.textBoxTimeOrTravel.TabIndex = 3;
 

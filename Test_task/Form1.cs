@@ -7,14 +7,20 @@ namespace TrainSchedule
 {
     public partial class Form1 : Form
     {
-        private SQLiteConnection connection;
         private int? currentRouteId = null;
         private List<StationData> stations = new List<StationData>();
-        private string connectionString = "Data Source=trains_main.db;Version=3;";
+        private readonly string connectionString;
+
+        private static string GetConnectionString()
+        {
+            var cs = System.Configuration.ConfigurationManager.ConnectionStrings["TrainScheduleDb"];
+            return cs?.ConnectionString ?? "Data Source=trains_main.db;Version=3;";
+        }
 
         public Form1()
         {
             InitializeComponent();
+            connectionString = GetConnectionString();
             CreateTables();
             LoadRoutesList();
         }
@@ -76,7 +82,12 @@ namespace TrainSchedule
             if (listBoxRoutes.SelectedItem == null) return;
 
             string routeText = listBoxRoutes.SelectedItem.ToString();
-            int routeId = int.Parse(routeText.Split(':')[0]);
+            string idPart = routeText.Split(':')[0];
+            if (!int.TryParse(idPart, out int routeId))
+            {
+                MessageBox.Show("Не удалось определить маршрут", "Ошибка");
+                return;
+            }
             currentRouteId = routeId;
 
             using (var conn = new SQLiteConnection(connectionString))
@@ -313,10 +324,10 @@ namespace TrainSchedule
                         MessageBox.Show("Маршрут сохранён", "Успех");
                         LoadRoutesList();
                     }
-                    catch (Exception ex)
+                    catch (Exception)
                     {
                         transaction.Rollback();
-                        MessageBox.Show($"Не удалось сохранить маршрут: {ex.Message}", "Ошибка");
+                        MessageBox.Show("Не удалось сохранить маршрут. Попробуйте ещё раз.", "Ошибка");
                     }
                 }
             }
@@ -360,10 +371,10 @@ namespace TrainSchedule
                             LoadRoutesList();
                             MessageBox.Show("Маршрут удалён", "Успех");
                         }
-                        catch (Exception ex)
+                        catch (Exception)
                         {
                             transaction.Rollback();
-                            MessageBox.Show($"Ошибка при удалении: {ex.Message}", "Ошибка");
+                            MessageBox.Show("Ошибка при удалении. Попробуйте ещё раз.", "Ошибка");
                         }
                     }
                 }

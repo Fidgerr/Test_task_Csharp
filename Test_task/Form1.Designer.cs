@@ -126,6 +126,7 @@ namespace TrainSchedule
             // textBoxRouteName
             this.textBoxRouteName.Location = new System.Drawing.Point(15, 25);
             this.textBoxRouteName.Name = "textBoxRouteName";
+            this.textBoxRouteName.MaxLength = 200;
             this.textBoxRouteName.Size = new System.Drawing.Size(tBRNLength, tBRNWidth);
             this.textBoxRouteName.TabIndex = 0;
 

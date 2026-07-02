@@ -22,31 +22,43 @@ namespace TrainSchedule
         // Создание таблиц
         private void CreateTables()
         {
-            using (var conn = new SQLiteConnection(connectionString))
+            try
             {
-                conn.Open();
-                string createRoutesTable = @"
-                    CREATE TABLE IF NOT EXISTS routes (
-                        id INTEGER PRIMARY KEY AUTOINCREMENT,
-                        name TEXT NOT NULL
-                    )";
+                using (var conn = new SQLiteConnection(connectionString))
+                {
+                    conn.Open();
+                    string createRoutesTable = @"
+                        CREATE TABLE IF NOT EXISTS routes (
+                            id INTEGER PRIMARY KEY AUTOINCREMENT,
+                            name TEXT NOT NULL
+                        )";
 
-                string createStationsTable = @"
-                    CREATE TABLE IF NOT EXISTS stations (
-                        id INTEGER PRIMARY KEY AUTOINCREMENT,
-                        route_id INTEGER,
-                        station_name TEXT,
-                        order_num INTEGER,
-                        departure_time TEXT,
-                        travel_time INTEGER,
-                        FOREIGN KEY (route_id) REFERENCES routes(id)
-                    )";
+                    string createStationsTable = @"
+                        CREATE TABLE IF NOT EXISTS stations (
+                            id INTEGER PRIMARY KEY AUTOINCREMENT,
+                            route_id INTEGER,
+                            station_name TEXT,
+                            order_num INTEGER,
+                            departure_time TEXT,
+                            travel_time INTEGER,
+                            FOREIGN KEY (route_id) REFERENCES routes(id)
+                        )";
 
-                using (var cmd = new SQLiteCommand(createRoutesTable, conn))
-                    cmd.ExecuteNonQuery();
+                    using (var cmd = new SQLiteCommand(createRoutesTable, conn))
+                        cmd.ExecuteNonQuery();
 
-                using (var cmd = new SQLiteCommand(createStationsTable, conn))
-                    cmd.ExecuteNonQuery();
+                    using (var cmd = new SQLiteCommand(createStationsTable, conn))
+                        cmd.ExecuteNonQuery();
+                }
+            }
+            catch (SQLiteException ex)
+            {
+                MessageBox.Show(
+                    $"Не удалось создать таблицы базы данных: {ex.Message}",
+                    "Ошибка базы данных",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
+                throw;
             }
         }
 
@@ -55,18 +67,29 @@ namespace TrainSchedule
         {
             listBoxRoutes.Items.Clear();
 
-            using (var conn = new SQLiteConnection(connectionString))
+            try
             {
-                conn.Open();
-                string query = "SELECT id, name FROM routes ORDER BY id DESC";
-                using (var cmd = new SQLiteCommand(query, conn))
-                using (var reader = cmd.ExecuteReader())
+                using (var conn = new SQLiteConnection(connectionString))
                 {
-                    while (reader.Read())
+                    conn.Open();
+                    string query = "SELECT id, name FROM routes ORDER BY id DESC";
+                    using (var cmd = new SQLiteCommand(query, conn))
+                    using (var reader = cmd.ExecuteReader())
                     {
-                        listBoxRoutes.Items.Add($"{reader["id"]}: {reader["name"]}");
+                        while (reader.Read())
+                        {
+                            listBoxRoutes.Items.Add($"{reader["id"]}: {reader["name"]}");
+                        }
                     }
                 }
+            }
+            catch (SQLiteException ex)
+            {
+                MessageBox.Show(
+                    $"Не удалось загрузить список маршрутов: {ex.Message}",
+                    "Ошибка базы данных",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
             }
         }
 
@@ -76,56 +99,73 @@ namespace TrainSchedule
             if (listBoxRoutes.SelectedItem == null) return;
 
             string routeText = listBoxRoutes.SelectedItem.ToString();
-            int routeId = int.Parse(routeText.Split(':')[0]);
+            string[] parts = routeText.Split(':');
+            if (parts.Length == 0 || !int.TryParse(parts[0], out int routeId))
+            {
+                MessageBox.Show("Не удалось определить ID маршрута", "Ошибка",
+                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
             currentRouteId = routeId;
 
-            using (var conn = new SQLiteConnection(connectionString))
+            try
             {
-                conn.Open();
-
-                // Загрузка названия маршрута
-                string queryRoute = "SELECT name FROM routes WHERE id=@id";
-                using (var cmd = new SQLiteCommand(queryRoute, conn))
+                using (var conn = new SQLiteConnection(connectionString))
                 {
-                    cmd.Parameters.AddWithValue("@id", routeId);
-                    var result = cmd.ExecuteScalar();
-                    if (result != null)
-                    {
-                        textBoxRouteName.Text = result.ToString();
-                    }
-                }
+                    conn.Open();
 
-                // Загрузка станций
-                string queryStations = @"
-                    SELECT station_name, departure_time, travel_time 
-                    FROM stations 
-                    WHERE route_id=@routeId 
-                    ORDER BY order_num";
-
-                stations.Clear();
-                using (var cmd = new SQLiteCommand(queryStations, conn))
-                {
-                    cmd.Parameters.AddWithValue("@routeId", routeId);
-                    using (var reader = cmd.ExecuteReader())
+                    // Загрузка названия маршрута
+                    string queryRoute = "SELECT name FROM routes WHERE id=@id";
+                    using (var cmd = new SQLiteCommand(queryRoute, conn))
                     {
-                        while (reader.Read())
+                        cmd.Parameters.AddWithValue("@id", routeId);
+                        var result = cmd.ExecuteScalar();
+                        if (result != null)
                         {
-                            stations.Add(new StationData
-                            {
-                                Name = reader["station_name"].ToString(),
-                                DepartureTime = reader["departure_time"]?.ToString(),
-                                TravelTime = reader["travel_time"] != DBNull.Value ?
-                                    Convert.ToInt32(reader["travel_time"]) : (int?)null
-                            });
+                            textBoxRouteName.Text = result.ToString();
                         }
                     }
-                }
 
-                UpdateStationsTable();
-                if (stations.Count >= 2)
-                {
-                    CalculateSchedule();
+                    // Загрузка станций
+                    string queryStations = @"
+                        SELECT station_name, departure_time, travel_time 
+                        FROM stations 
+                        WHERE route_id=@routeId 
+                        ORDER BY order_num";
+
+                    stations.Clear();
+                    using (var cmd = new SQLiteCommand(queryStations, conn))
+                    {
+                        cmd.Parameters.AddWithValue("@routeId", routeId);
+                        using (var reader = cmd.ExecuteReader())
+                        {
+                            while (reader.Read())
+                            {
+                                stations.Add(new StationData
+                                {
+                                    Name = reader["station_name"].ToString(),
+                                    DepartureTime = reader["departure_time"]?.ToString(),
+                                    TravelTime = reader["travel_time"] != DBNull.Value ?
+                                        Convert.ToInt32(reader["travel_time"]) : (int?)null
+                                });
+                            }
+                        }
+                    }
+
+                    UpdateStationsTable();
+                    if (stations.Count >= 2)
+                    {
+                        CalculateSchedule();
+                    }
                 }
+            }
+            catch (SQLiteException ex)
+            {
+                MessageBox.Show(
+                    $"Не удалось загрузить данные маршрута: {ex.Message}",
+                    "Ошибка базы данных",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
             }
         }
 
@@ -156,48 +196,26 @@ namespace TrainSchedule
                 return;
             }
 
-            dataGridViewStations.Rows.Clear();
-            const int STOP_TIME = 30;
-            DateTime? currentTime = null;
-
-            for (int i = 0; i < stations.Count; i++)
+            try
             {
-                var station = stations[i];
+                dataGridViewStations.Rows.Clear();
+                const int STOP_TIME = 30;
+                DateTime? currentTime = null;
 
-                if (i == 0)
+                for (int i = 0; i < stations.Count; i++)
                 {
-                    if (!DateTime.TryParseExact(station.DepartureTime, "HH:mm",
-                        System.Globalization.CultureInfo.InvariantCulture,
-                        System.Globalization.DateTimeStyles.None, out DateTime arrivalTime))
+                    var station = stations[i];
+
+                    if (i == 0)
                     {
-                        MessageBox.Show($"Неверный формат времени на станции '{station.Name}'", "Ошибка");
-                        return;
-                    }
+                        if (!DateTime.TryParseExact(station.DepartureTime, "HH:mm",
+                            System.Globalization.CultureInfo.InvariantCulture,
+                            System.Globalization.DateTimeStyles.None, out DateTime arrivalTime))
+                        {
+                            MessageBox.Show($"Неверный формат времени на станции '{station.Name}'", "Ошибка");
+                            return;
+                        }
 
-                    DateTime departureTime = arrivalTime.AddMinutes(STOP_TIME);
-                    currentTime = departureTime;
-
-                    dataGridViewStations.Rows.Add(
-                        i + 1,
-                        station.Name,
-                        arrivalTime.ToString("HH:mm"),
-                        departureTime.ToString("HH:mm"),
-                        "-",
-                        $"{STOP_TIME} мин"
-                    );
-                }
-                else
-                {
-                    if (!station.TravelTime.HasValue)
-                    {
-                        MessageBox.Show($"Не указано время в пути до станции '{station.Name}'", "Ошибка");
-                        return;
-                    }
-
-                    DateTime arrivalTime = currentTime.Value.AddMinutes(station.TravelTime.Value);
-
-                    if (i < stations.Count - 1)
-                    {
                         DateTime departureTime = arrivalTime.AddMinutes(STOP_TIME);
                         currentTime = departureTime;
 
@@ -206,22 +224,61 @@ namespace TrainSchedule
                             station.Name,
                             arrivalTime.ToString("HH:mm"),
                             departureTime.ToString("HH:mm"),
-                            $"{station.TravelTime} мин",
+                            "-",
                             $"{STOP_TIME} мин"
                         );
                     }
                     else
                     {
-                        dataGridViewStations.Rows.Add(
-                            i + 1,
-                            station.Name,
-                            arrivalTime.ToString("HH:mm"),
-                            "Конечная",
-                            $"{station.TravelTime} мин",
-                            "-"
-                        );
+                        if (!station.TravelTime.HasValue)
+                        {
+                            MessageBox.Show($"Не указано время в пути до станции '{station.Name}'", "Ошибка");
+                            return;
+                        }
+
+                        if (!currentTime.HasValue)
+                        {
+                            MessageBox.Show("Ошибка расчёта: не определено текущее время", "Ошибка");
+                            return;
+                        }
+
+                        DateTime arrivalTime = currentTime.Value.AddMinutes(station.TravelTime.Value);
+
+                        if (i < stations.Count - 1)
+                        {
+                            DateTime departureTime = arrivalTime.AddMinutes(STOP_TIME);
+                            currentTime = departureTime;
+
+                            dataGridViewStations.Rows.Add(
+                                i + 1,
+                                station.Name,
+                                arrivalTime.ToString("HH:mm"),
+                                departureTime.ToString("HH:mm"),
+                                $"{station.TravelTime} мин",
+                                $"{STOP_TIME} мин"
+                            );
+                        }
+                        else
+                        {
+                            dataGridViewStations.Rows.Add(
+                                i + 1,
+                                station.Name,
+                                arrivalTime.ToString("HH:mm"),
+                                "Конечная",
+                                $"{station.TravelTime} мин",
+                                "-"
+                            );
+                        }
                     }
                 }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    $"Ошибка при расчёте расписания: {ex.Message}",
+                    "Ошибка",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
             }
         }
 

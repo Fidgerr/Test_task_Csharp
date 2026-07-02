@@ -1,0 +1,28 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TrainSchedule.Core", "TrainSchedule.Core\TrainSchedule.Core.csproj", "{94B23298-29B8-4AE8-AF76-BCFEEFD47BFD}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TrainSchedule.Tests", "TrainSchedule.Tests\TrainSchedule.Tests.csproj", "{DE60E93F-301A-4A0D-AB14-98D5196D3650}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{94B23298-29B8-4AE8-AF76-BCFEEFD47BFD}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{94B23298-29B8-4AE8-AF76-BCFEEFD47BFD}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{94B23298-29B8-4AE8-AF76-BCFEEFD47BFD}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{94B23298-29B8-4AE8-AF76-BCFEEFD47BFD}.Release|Any CPU.Build.0 = Release|Any CPU
+		{DE60E93F-301A-4A0D-AB14-98D5196D3650}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{DE60E93F-301A-4A0D-AB14-98D5196D3650}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{DE60E93F-301A-4A0D-AB14-98D5196D3650}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{DE60E93F-301A-4A0D-AB14-98D5196D3650}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+EndGlobal

@@ -1,16 +1,14 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Data.SQLite;
 using System.Windows.Forms;
 
 namespace TrainSchedule
 {
     public partial class Form1 : Form
     {
-        private SQLiteConnection connection;
         private int? currentRouteId = null;
         private List<StationData> stations = new List<StationData>();
-        private string connectionString = "Data Source=trains_main.db;Version=3;";
+        private readonly string connectionString = "Data Source=trains_main.db;Version=3;";
 
         public Form1()
         {
@@ -19,19 +17,17 @@ namespace TrainSchedule
             LoadRoutesList();
         }
 
-        // Создание таблиц
         private void CreateTables()
         {
-            using (var conn = new SQLiteConnection(connectionString))
+            DatabaseHelper.ExecuteWithConnection(connectionString, conn =>
             {
-                conn.Open();
-                string createRoutesTable = @"
+                DatabaseHelper.ExecuteNonQuery(conn, @"
                     CREATE TABLE IF NOT EXISTS routes (
                         id INTEGER PRIMARY KEY AUTOINCREMENT,
                         name TEXT NOT NULL
-                    )";
+                    )");
 
-                string createStationsTable = @"
+                DatabaseHelper.ExecuteNonQuery(conn, @"
                     CREATE TABLE IF NOT EXISTS stations (
                         id INTEGER PRIMARY KEY AUTOINCREMENT,
                         route_id INTEGER,
@@ -40,37 +36,25 @@ namespace TrainSchedule
                         departure_time TEXT,
                         travel_time INTEGER,
                         FOREIGN KEY (route_id) REFERENCES routes(id)
-                    )";
-
-                using (var cmd = new SQLiteCommand(createRoutesTable, conn))
-                    cmd.ExecuteNonQuery();
-
-                using (var cmd = new SQLiteCommand(createStationsTable, conn))
-                    cmd.ExecuteNonQuery();
-            }
+                    )");
+            });
         }
 
-        // Загрузка списка маршрутов
         private void LoadRoutesList()
         {
             listBoxRoutes.Items.Clear();
 
-            using (var conn = new SQLiteConnection(connectionString))
+            DatabaseHelper.ExecuteWithConnection(connectionString, conn =>
             {
-                conn.Open();
-                string query = "SELECT id, name FROM routes ORDER BY id DESC";
-                using (var cmd = new SQLiteCommand(query, conn))
-                using (var reader = cmd.ExecuteReader())
-                {
-                    while (reader.Read())
-                    {
-                        listBoxRoutes.Items.Add($"{reader["id"]}: {reader["name"]}");
-                    }
-                }
-            }
+                var routes = DatabaseHelper.ExecuteReader(conn,
+                    "SELECT id, name FROM routes ORDER BY id DESC",
+                    reader => $"{reader["id"]}: {reader["name"]}");
+
+                foreach (var route in routes)
+                    listBoxRoutes.Items.Add(route);
+            });
         }
 
-        // Обработчик выбора маршрута
         private void listBoxRoutes_SelectedIndexChanged(object sender, EventArgs e)
         {
             if (listBoxRoutes.SelectedItem == null) return;
@@ -79,57 +63,34 @@ namespace TrainSchedule
             int routeId = int.Parse(routeText.Split(':')[0]);
             currentRouteId = routeId;
 
-            using (var conn = new SQLiteConnection(connectionString))
+            DatabaseHelper.ExecuteWithConnection(connectionString, conn =>
             {
-                conn.Open();
+                var result = DatabaseHelper.ExecuteScalar(conn,
+                    "SELECT name FROM routes WHERE id=@id",
+                    ("@id", routeId));
+                if (result != null)
+                    textBoxRouteName.Text = result.ToString();
 
-                // Загрузка названия маршрута
-                string queryRoute = "SELECT name FROM routes WHERE id=@id";
-                using (var cmd = new SQLiteCommand(queryRoute, conn))
-                {
-                    cmd.Parameters.AddWithValue("@id", routeId);
-                    var result = cmd.ExecuteScalar();
-                    if (result != null)
-                    {
-                        textBoxRouteName.Text = result.ToString();
-                    }
-                }
-
-                // Загрузка станций
-                string queryStations = @"
+                stations = DatabaseHelper.ExecuteReader(conn, @"
                     SELECT station_name, departure_time, travel_time 
                     FROM stations 
                     WHERE route_id=@routeId 
-                    ORDER BY order_num";
-
-                stations.Clear();
-                using (var cmd = new SQLiteCommand(queryStations, conn))
-                {
-                    cmd.Parameters.AddWithValue("@routeId", routeId);
-                    using (var reader = cmd.ExecuteReader())
+                    ORDER BY order_num",
+                    reader => new StationData
                     {
-                        while (reader.Read())
-                        {
-                            stations.Add(new StationData
-                            {
-                                Name = reader["station_name"].ToString(),
-                                DepartureTime = reader["departure_time"]?.ToString(),
-                                TravelTime = reader["travel_time"] != DBNull.Value ?
-                                    Convert.ToInt32(reader["travel_time"]) : (int?)null
-                            });
-                        }
-                    }
-                }
+                        Name = reader["station_name"].ToString(),
+                        DepartureTime = reader["departure_time"]?.ToString(),
+                        TravelTime = reader["travel_time"] != DBNull.Value ?
+                            Convert.ToInt32(reader["travel_time"]) : (int?)null
+                    },
+                    ("@routeId", routeId));
+            });
 
-                UpdateStationsTable();
-                if (stations.Count >= 2)
-                {
-                    CalculateSchedule();
-                }
-            }
+            UpdateStationsTable();
+            if (stations.Count >= 2)
+                CalculateSchedule();
         }
 
-        // Обновление таблицы станций
         private void UpdateStationsTable()
         {
             dataGridViewStations.Rows.Clear();
@@ -147,7 +108,6 @@ namespace TrainSchedule
             }
         }
 
-        // Расчет расписания
         private void CalculateSchedule()
         {
             if (stations.Count < 2)
@@ -166,9 +126,7 @@ namespace TrainSchedule
 
                 if (i == 0)
                 {
-                    if (!DateTime.TryParseExact(station.DepartureTime, "HH:mm",
-                        System.Globalization.CultureInfo.InvariantCulture,
-                        System.Globalization.DateTimeStyles.None, out DateTime arrivalTime))
+                    if (!TimeHelper.TryParseTime(station.DepartureTime, out DateTime arrivalTime))
                     {
                         MessageBox.Show($"Неверный формат времени на станции '{station.Name}'", "Ошибка");
                         return;
@@ -180,8 +138,8 @@ namespace TrainSchedule
                     dataGridViewStations.Rows.Add(
                         i + 1,
                         station.Name,
-                        arrivalTime.ToString("HH:mm"),
-                        departureTime.ToString("HH:mm"),
+                        TimeHelper.FormatTime(arrivalTime),
+                        TimeHelper.FormatTime(departureTime),
                         "-",
                         $"{STOP_TIME} мин"
                     );
@@ -204,8 +162,8 @@ namespace TrainSchedule
                         dataGridViewStations.Rows.Add(
                             i + 1,
                             station.Name,
-                            arrivalTime.ToString("HH:mm"),
-                            departureTime.ToString("HH:mm"),
+                            TimeHelper.FormatTime(arrivalTime),
+                            TimeHelper.FormatTime(departureTime),
                             $"{station.TravelTime} мин",
                             $"{STOP_TIME} мин"
                         );
@@ -215,7 +173,7 @@ namespace TrainSchedule
                         dataGridViewStations.Rows.Add(
                             i + 1,
                             station.Name,
-                            arrivalTime.ToString("HH:mm"),
+                            TimeHelper.FormatTime(arrivalTime),
                             "Конечная",
                             $"{station.TravelTime} мин",
                             "-"
@@ -225,7 +183,6 @@ namespace TrainSchedule
             }
         }
 
-        // Новая кнопка
         private void btnNewRoute_Click(object sender, EventArgs e)
         {
             currentRouteId = null;
@@ -234,7 +191,6 @@ namespace TrainSchedule
             UpdateStationsTable();
         }
 
-        // Сохранение маршрута
         private void btnSaveRoute_Click(object sender, EventArgs e)
         {
             string routeName = textBoxRouteName.Text.Trim();
@@ -251,78 +207,48 @@ namespace TrainSchedule
                 return;
             }
 
-            using (var conn = new SQLiteConnection(connectionString))
+            try
             {
-                conn.Open();
-                using (var transaction = conn.BeginTransaction())
+                DatabaseHelper.ExecuteInTransaction(connectionString, conn =>
                 {
-                    try
+                    if (currentRouteId.HasValue)
                     {
-                        if (currentRouteId.HasValue)
-                        {
-                            // Обновление существующего маршрута
-                            string updateRoute = "UPDATE routes SET name=@name WHERE id=@id";
-                            using (var cmd = new SQLiteCommand(updateRoute, conn))
-                            {
-                                cmd.Parameters.AddWithValue("@name", routeName);
-                                cmd.Parameters.AddWithValue("@id", currentRouteId.Value);
-                                cmd.ExecuteNonQuery();
-                            }
+                        DatabaseHelper.ExecuteNonQuery(conn,
+                            "UPDATE routes SET name=@name WHERE id=@id",
+                            ("@name", routeName), ("@id", currentRouteId.Value));
 
-                            string deleteStations = "DELETE FROM stations WHERE route_id=@routeId";
-                            using (var cmd = new SQLiteCommand(deleteStations, conn))
-                            {
-                                cmd.Parameters.AddWithValue("@routeId", currentRouteId.Value);
-                                cmd.ExecuteNonQuery();
-                            }
-                        }
-                        else
-                        {
-                            // Создание нового маршрута
-                            string insertRoute = "INSERT INTO routes (name) VALUES (@name)";
-                            using (var cmd = new SQLiteCommand(insertRoute, conn))
-                            {
-                                cmd.Parameters.AddWithValue("@name", routeName);
-                                cmd.ExecuteNonQuery();
-                                currentRouteId = (int)conn.LastInsertRowId;
-                            }
-                        }
-
-                        // Вставка станций
-                        for (int i = 0; i < stations.Count; i++)
-                        {
-                            var station = stations[i];
-                            string insertStation = @"
-                                INSERT INTO stations (route_id, station_name, order_num, departure_time, travel_time)
-                                VALUES (@routeId, @name, @order, @depTime, @travelTime)";
-
-                            using (var cmd = new SQLiteCommand(insertStation, conn))
-                            {
-                                cmd.Parameters.AddWithValue("@routeId", currentRouteId.Value);
-                                cmd.Parameters.AddWithValue("@name", station.Name);
-                                cmd.Parameters.AddWithValue("@order", i);
-                                cmd.Parameters.AddWithValue("@depTime",
-                                    station.DepartureTime ?? (object)DBNull.Value);
-                                cmd.Parameters.AddWithValue("@travelTime",
-                                    station.TravelTime ?? (object)DBNull.Value);
-                                cmd.ExecuteNonQuery();
-                            }
-                        }
-
-                        transaction.Commit();
-                        MessageBox.Show("Маршрут сохранён", "Успех");
-                        LoadRoutesList();
+                        DatabaseHelper.DeleteStationsByRouteId(conn, currentRouteId.Value);
                     }
-                    catch (Exception ex)
+                    else
                     {
-                        transaction.Rollback();
-                        MessageBox.Show($"Не удалось сохранить маршрут: {ex.Message}", "Ошибка");
+                        currentRouteId = (int)DatabaseHelper.ExecuteInsertAndGetId(conn,
+                            "INSERT INTO routes (name) VALUES (@name)",
+                            ("@name", routeName));
                     }
-                }
+
+                    for (int i = 0; i < stations.Count; i++)
+                    {
+                        var station = stations[i];
+                        DatabaseHelper.ExecuteNonQuery(conn, @"
+                            INSERT INTO stations (route_id, station_name, order_num, departure_time, travel_time)
+                            VALUES (@routeId, @name, @order, @depTime, @travelTime)",
+                            ("@routeId", currentRouteId.Value),
+                            ("@name", station.Name),
+                            ("@order", i),
+                            ("@depTime", (object)station.DepartureTime ?? DBNull.Value),
+                            ("@travelTime", (object)station.TravelTime ?? DBNull.Value));
+                    }
+                });
+
+                MessageBox.Show("Маршрут сохранён", "Успех");
+                LoadRoutesList();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"Не удалось сохранить маршрут: {ex.Message}", "Ошибка");
             }
         }
 
-        // Удаление маршрута
         private void btnDeleteRoute_Click(object sender, EventArgs e)
         {
             if (!currentRouteId.HasValue)
@@ -334,43 +260,28 @@ namespace TrainSchedule
             if (MessageBox.Show("Вы уверены, что хотите удалить этот маршрут?",
                 "Подтверждение", MessageBoxButtons.YesNo) == DialogResult.Yes)
             {
-                using (var conn = new SQLiteConnection(connectionString))
+                try
                 {
-                    conn.Open();
-                    using (var transaction = conn.BeginTransaction())
+                    DatabaseHelper.ExecuteInTransaction(connectionString, conn =>
                     {
-                        try
-                        {
-                            string deleteStations = "DELETE FROM stations WHERE route_id=@routeId";
-                            using (var cmd = new SQLiteCommand(deleteStations, conn))
-                            {
-                                cmd.Parameters.AddWithValue("@routeId", currentRouteId.Value);
-                                cmd.ExecuteNonQuery();
-                            }
+                        DatabaseHelper.DeleteStationsByRouteId(conn, currentRouteId.Value);
 
-                            string deleteRoute = "DELETE FROM routes WHERE id=@routeId";
-                            using (var cmd = new SQLiteCommand(deleteRoute, conn))
-                            {
-                                cmd.Parameters.AddWithValue("@routeId", currentRouteId.Value);
-                                cmd.ExecuteNonQuery();
-                            }
+                        DatabaseHelper.ExecuteNonQuery(conn,
+                            "DELETE FROM routes WHERE id=@routeId",
+                            ("@routeId", currentRouteId.Value));
+                    });
 
-                            transaction.Commit();
-                            btnNewRoute_Click(sender, e);
-                            LoadRoutesList();
-                            MessageBox.Show("Маршрут удалён", "Успех");
-                        }
-                        catch (Exception ex)
-                        {
-                            transaction.Rollback();
-                            MessageBox.Show($"Ошибка при удалении: {ex.Message}", "Ошибка");
-                        }
-                    }
+                    btnNewRoute_Click(sender, e);
+                    LoadRoutesList();
+                    MessageBox.Show("Маршрут удалён", "Успех");
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show($"Ошибка при удалении: {ex.Message}", "Ошибка");
                 }
             }
         }
 
-        // Добавление станции
         private void btnAddStation_Click(object sender, EventArgs e)
         {
             using (var dialog = new StationDialog(stations.Count == 0))
@@ -388,7 +299,6 @@ namespace TrainSchedule
             }
         }
 
-        // Удаление станции
         private void btnDeleteStation_Click(object sender, EventArgs e)
         {
             if (dataGridViewStations.SelectedRows.Count == 0)
@@ -405,18 +315,9 @@ namespace TrainSchedule
             }
         }
 
-        // Расчет расписания
         private void btnCalculateSchedule_Click(object sender, EventArgs e)
         {
             CalculateSchedule();
         }
-    }
-
-    // Класс для хранения данных станции
-    public class StationData
-    {
-        public string Name { get; set; }
-        public string DepartureTime { get; set; }
-        public int? TravelTime { get; set; }
     }
 }

@@ -45,9 +45,7 @@ namespace TrainSchedule
 
             if (labelTimeOrTravel.Text.Contains("Время прибытия"))
             {
-                if (!DateTime.TryParseExact(timeOrTravel, "HH:mm",
-                    System.Globalization.CultureInfo.InvariantCulture,
-                    System.Globalization.DateTimeStyles.None, out _))
+                if (!TimeHelper.TryParseTime(timeOrTravel, out _))
                 {
                     MessageBox.Show("Неверный формат времени. Используйте ЧЧ:ММ", "Ошибка");
                     return;
